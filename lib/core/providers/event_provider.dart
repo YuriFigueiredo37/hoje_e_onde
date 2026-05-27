@@ -19,20 +19,15 @@ class EventProvider extends ChangeNotifier {
   void likeEvent(String eventId) {
     final eventIndex = _events.indexWhere((e) => e.id == eventId);
     if (eventIndex != -1) {
-      final updatedEvent = Event(
-        id: _events[eventIndex].id,
-        titulo: _events[eventIndex].titulo,
-        descricao: _events[eventIndex].descricao,
-        categoria: _events[eventIndex].categoria,
-        data: _events[eventIndex].data,
-        local: _events[eventIndex].local,
-        latitude: _events[eventIndex].latitude,
-        longitude: _events[eventIndex].longitude,
-        organizadorId: _events[eventIndex].organizadorId,
-        numeroCurtidas: _events[eventIndex].numeroCurtidas + 1,
-        numeroComentarios: _events[eventIndex].numeroComentarios,
+      final currentEvent = _events[eventIndex];
+      final isCurrentlyLiked = currentEvent.estaCurtido;
+
+      _events[eventIndex] = currentEvent.copyWith(
+        estaCurtido: !isCurrentlyLiked,
+        numeroCurtidas: isCurrentlyLiked
+            ? currentEvent.numeroCurtidas - 1
+            : currentEvent.numeroCurtidas + 1,
       );
-      _events[eventIndex] = updatedEvent;
       notifyListeners();
     }
   }

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'core/providers/event_provider.dart';
-import 'screens/home_screen.dart';
+// Adicione a importação do Login:
+import 'screens/login_screen.dart';
 
 void main() {
   runApp(const HojeEondeApp());
@@ -22,7 +23,8 @@ class HojeEondeApp extends StatelessWidget {
           primarySwatch: Colors.blue,
           useMaterial3: true,
         ),
-        home: const HomeScreen(),
+        // Mude aqui! Agora o app começa pela LoginScreen
+        home: LoginScreen(),
       ),
     );
   }

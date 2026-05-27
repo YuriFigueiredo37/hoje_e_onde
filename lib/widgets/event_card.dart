@@ -71,11 +71,15 @@ class EventCard extends StatelessWidget {
               Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.favorite_border),
+                    icon: Icon(
+                      event.estaCurtido ? Icons.favorite : Icons.favorite_border,
+                      color: event.estaCurtido ? Colors.red : Colors.grey,
+                    ),
                     onPressed: onLike,
                     constraints: const BoxConstraints(),
                     padding: EdgeInsets.zero,
                   ),
+                  const SizedBox(width: 4),
                   Text(event.numeroCurtidas.toString()),
                   const SizedBox(width: 16),
                   const Icon(Icons.comment_outlined, size: 20),
