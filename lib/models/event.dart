@@ -1,12 +1,44 @@
 enum EventCategory {
-  show,
-  corrida,
-  encontro,
-  tecnologia,
+  musica,
   esporte,
+  tecnologia,
   gastronomia,
-  festa,
-  grupoInteresse,
+  cultura,
+  networking,
+  treinos,
+}
+
+extension EventCategoryExtension on EventCategory {
+  String get label {
+    switch (this) {
+      case EventCategory.musica:
+        return 'Música';
+      case EventCategory.esporte:
+        return 'Esporte';
+      case EventCategory.tecnologia:
+        return 'Tecnologia';
+      case EventCategory.gastronomia:
+        return 'Gastronomia';
+      case EventCategory.cultura:
+        return 'Cultura';
+      case EventCategory.networking:
+        return 'Networking';
+      case EventCategory.treinos:
+        return 'Treinos';
+    }
+  }
+
+  String get icon {
+    switch (this) {
+      case EventCategory.musica: return '🎵';
+      case EventCategory.esporte: return '🏃';
+      case EventCategory.tecnologia: return '💻';
+      case EventCategory.gastronomia: return '🍔';
+      case EventCategory.cultura: return '🎭';
+      case EventCategory.networking: return '🤝';
+      case EventCategory.treinos: return '🏋️';
+    }
+  }
 }
 
 class Event {
@@ -23,6 +55,7 @@ class Event {
   final int numeroComentarios;
   final String? imagemUrl;
   final bool estaCurtido;
+  final double? distancia;
 
   Event({
     required this.id,
@@ -38,6 +71,7 @@ class Event {
     this.numeroComentarios = 0,
     this.imagemUrl,
     this.estaCurtido = false,
+    this.distancia,
   });
 
   Event copyWith({
@@ -54,6 +88,7 @@ class Event {
     int? numeroComentarios,
     String? imagemUrl,
     bool? estaCurtido,
+    double? distancia,
   }) {
     return Event(
       id: id ?? this.id,
@@ -69,28 +104,54 @@ class Event {
       numeroComentarios: numeroComentarios ?? this.numeroComentarios,
       imagemUrl: imagemUrl ?? this.imagemUrl,
       estaCurtido: estaCurtido ?? this.estaCurtido,
+      distancia: distancia ?? this.distancia,
     );
   }
 
   factory Event.fromJson(Map<String, dynamic> json) {
-    final rawData = json['data_evento'] ?? json['data'];
-    final parsedData = rawData is String ? DateTime.parse(rawData) : (rawData as DateTime? ?? DateTime.now());
-
     return Event(
-      id: json['id'] as String,
-      titulo: (json['titulo'] ?? json['titulo_evento'] ?? '') as String,
-      descricao: (json['descricao'] ?? '') as String,
-      categoria: _categoryFromString((json['categoria'] ?? '') as String),
-      data: parsedData,
-      local: (json['local'] ?? '') as String,
+      id: json['id'].toString(),
+      titulo: (json['titulo'] ?? json['titulo_evento'] ?? '').toString(),
+      descricao: (json['descricao'] ?? '').toString(),
+      categoria: _categoryFromString((json['categoria'] ?? '').toString()),
+      data: _parseDateTime(json['data_evento'] ?? json['data']),
+      local: (json['local'] ?? '').toString(),
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
-      organizadorId: (json['organizador_id'] ?? json['organizadorId'] ?? '') as String,
-      numeroCurtidas: (json['numero_curtidas'] ?? json['numeroCurtidas'] ?? 0) as int,
-      numeroComentarios: (json['numero_comentarios'] ?? json['numeroComentarios'] ?? 0) as int,
-      imagemUrl: (json['imagem_url'] ?? json['imagemUrl']) as String?,
-      estaCurtido: (json['esta_curtido'] ?? json['estaCurtido'] ?? false) as bool,
+      organizadorId: (json['organizador_id'] ?? json['organizadorId'] ?? '').toString(),
+      numeroCurtidas: _parseInt(json['numero_curtidas'] ?? json['numeroCurtidas']),
+      numeroComentarios: _parseInt(json['numero_comentarios'] ?? json['numeroComentarios']),
+      imagemUrl: (json['imagem_url'] ?? json['imagemUrl'])?.toString(),
+      estaCurtido: _parseBool(json['esta_curtido'] ?? json['estaCurtido']),
+      distancia: (json['distancia'] as num?)?.toDouble(),
     );
+  }
+
+  static DateTime _parseDateTime(dynamic rawData) {
+    if (rawData is DateTime) return rawData;
+    if (rawData is String && rawData.isNotEmpty) {
+      try {
+        return DateTime.parse(rawData);
+      } catch (_) {
+        return DateTime.parse(rawData.replaceFirst(' ', 'T'));
+      }
+    }
+    return DateTime.now();
+  }
+
+  static int _parseInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  static bool _parseBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is int) return value == 1;
+    if (value is String) {
+      return value == '1' || value.toLowerCase() == 'true';
+    }
+    return false;
   }
 
   Map<String, dynamic> toJson() {
@@ -108,13 +169,14 @@ class Event {
       'numero_comentarios': numeroComentarios,
       'imagem_url': imagemUrl,
       'esta_curtido': estaCurtido,
+      if (distancia != null) 'distancia': distancia,
     };
   }
 
   static EventCategory _categoryFromString(String category) {
     return EventCategory.values.firstWhere(
       (e) => e.name == category || e.name.toLowerCase() == category.toLowerCase(),
-      orElse: () => EventCategory.show,
+      orElse: () => EventCategory.musica,
     );
   }
 }

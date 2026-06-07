@@ -2,6 +2,10 @@ const express = require('express');
 const mysql = require('mysql2');
 const cors = require('cors');
 const { v4: uuidv4 } = require('uuid'); // Para gerar os IDs no padrão CHAR(36)
+const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
+
+const JWT_SECRET = 'super_secret_hoje_e_onde'; // Em produção usar process.env.JWT_SECRET
 
 const app = express();
 app.use(cors());
@@ -34,37 +38,68 @@ app.get('/', (req, res) => {
 });
 
 // 2. ROTA: Cadastrar Usuário
-app.post('/api/auth/cadastrar', (req, res) => {
+app.post('/api/auth/cadastrar', async (req, res) => {
     const { nome, email, senha } = req.body;
     const id = uuidv4(); // Gera um UUID único
 
-    // Em um app real, faríamos o hash da senha aqui (ex: com bcrypt). 
-    // Para o protótipo inicial, vamos salvar direto.
-    const query = 'INSERT INTO usuarios (id, nome, email, senha_hash) VALUES (?, ?, ?, ?)';
+    try {
+        // Hash da senha com bcrypt
+        const saltRounds = 10;
+        const senhaHash = await bcrypt.hash(senha, saltRounds);
 
-    db.query(query, [id, nome, email, senha], (err, result) => {
-        if (err) {
-            console.error(err);
-            return res.status(500).json({ erro: 'Erro ao cadastrar usuário' });
-        }
-        res.status(201).json({ mensagem: 'Usuário cadastrado com sucesso!', id: id });
-    });
+        const query = 'INSERT INTO usuarios (id, nome, email, senha_hash) VALUES (?, ?, ?, ?)';
+
+        db.query(query, [id, nome, email, senhaHash], (err, result) => {
+            if (err) {
+                console.error(err);
+                return res.status(500).json({ erro: 'Erro ao cadastrar usuário' });
+            }
+            res.status(201).json({ mensagem: 'Usuário cadastrado com sucesso!', id: id });
+        });
+    } catch (error) {
+        console.error('Erro ao gerar hash da senha:', error);
+        res.status(500).json({ erro: 'Erro interno no servidor' });
+    }
 });
 
 // 3. ROTA: Fazer Login
 app.post('/api/auth/login', (req, res) => {
     const { email, senha } = req.body;
 
-    const query = 'SELECT id, nome, email, tipo_conta FROM usuarios WHERE email = ? AND senha_hash = ?';
+    // Busca o usuário apenas pelo email
+    const query = 'SELECT id, nome, email, tipo_conta, senha_hash FROM usuarios WHERE email = ?';
 
-    db.query(query, [email, senha], (err, results) => {
+    db.query(query, [email], async (err, results) => {
         if (err) return res.status(500).json({ erro: 'Erro no servidor' });
 
         if (results.length > 0) {
-            // Achou o usuário com esse email e senha
-            res.json({ mensagem: 'Login realizado com sucesso', usuario: results[0] });
+            const usuario = results[0];
+
+            // Compara a senha enviada com o hash salvo no banco
+            const senhaValida = await bcrypt.compare(senha, usuario.senha_hash);
+
+            if (senhaValida) {
+                // Gera o token JWT
+                const token = jwt.sign(
+                    { id: usuario.id, email: usuario.email },
+                    JWT_SECRET,
+                    { expiresIn: '7d' } // Token expira em 7 dias
+                );
+
+                // Remove o hash da senha antes de retornar os dados
+                delete usuario.senha_hash;
+
+                res.json({
+                    mensagem: 'Login realizado com sucesso',
+                    usuario: usuario,
+                    token: token
+                });
+            } else {
+                // Senha incorreta
+                res.status(401).json({ erro: 'Email ou senha incorretos' });
+            }
         } else {
-            // Não achou
+            // Não achou o email
             res.status(401).json({ erro: 'Email ou senha incorretos' });
         }
     });
@@ -72,10 +107,41 @@ app.post('/api/auth/login', (req, res) => {
 
 // 4. ROTA: Listar todos os Eventos (Para a Home do App)
 app.get('/api/eventos', (req, res) => {
-    const query = 'SELECT * FROM eventos ORDER BY data_evento ASC';
+    const { lat, lng, radius, categoria } = req.query;
 
-    db.query(query, (err, results) => {
-        if (err) return res.status(500).json({ erro: 'Erro ao buscar eventos' });
+    let baseQuery = '';
+    let params = [];
+
+    if (lat && lng) {
+        const rad = radius ? parseFloat(radius) : 50; // Raio padrão de 50km
+        baseQuery = `
+            SELECT *, 
+            ( 6371 * acos( cos( radians(?) ) * cos( radians( latitude ) ) * cos( radians( longitude ) - radians(?) ) + sin( radians(?) ) * sin( radians( latitude ) ) ) ) AS distancia 
+            FROM eventos
+        `;
+        params.push(lat, lng, lat);
+
+        if (categoria) {
+            baseQuery += ` WHERE categoria = ?`;
+            params.push(categoria);
+        }
+
+        baseQuery += ` HAVING distancia <= ? ORDER BY distancia ASC`;
+        params.push(rad);
+    } else {
+        baseQuery = 'SELECT * FROM eventos';
+        if (categoria) {
+            baseQuery += ' WHERE categoria = ?';
+            params.push(categoria);
+        }
+        baseQuery += ' ORDER BY data_evento ASC';
+    }
+
+    db.query(baseQuery, params, (err, results) => {
+        if (err) {
+            console.error('Erro ao buscar eventos:', err);
+            return res.status(500).json({ erro: 'Erro ao buscar eventos' });
+        }
         res.json(results);
     });
 });
@@ -104,7 +170,35 @@ app.post('/api/eventos', (req, res) => {
     });
 });
 
-// 6. ROTA: Buscar Evento por ID
+// 6. ROTA: Listar Eventos por Categoria (deve vir ANTES de /:id)
+app.get('/api/eventos/categoria/:categoria', (req, res) => {
+    const { categoria } = req.params;
+    const query = 'SELECT * FROM eventos WHERE categoria = ? ORDER BY data_evento ASC';
+
+    db.query(query, [categoria], (err, results) => {
+        if (err) {
+            console.error('Erro ao buscar eventos por categoria:', err);
+            return res.status(500).json({ erro: 'Erro ao buscar eventos' });
+        }
+        res.json(results);
+    });
+});
+
+// 7. ROTA: Listar Eventos por Organizador (deve vir ANTES de /:id)
+app.get('/api/eventos/organizador/:organizadorId', (req, res) => {
+    const { organizadorId } = req.params;
+    const query = 'SELECT * FROM eventos WHERE organizador_id = ? ORDER BY data_evento ASC';
+
+    db.query(query, [organizadorId], (err, results) => {
+        if (err) {
+            console.error('Erro ao buscar eventos por organizador:', err);
+            return res.status(500).json({ erro: 'Erro ao buscar eventos' });
+        }
+        res.json(results);
+    });
+});
+
+// 8. ROTA: Buscar Evento por ID (deve vir DEPOIS das rotas específicas)
 app.get('/api/eventos/:id', (req, res) => {
     const { id } = req.params;
     const query = 'SELECT * FROM eventos WHERE id = ?';
@@ -250,34 +344,6 @@ app.post('/api/eventos/:id/curtir', (req, res) => {
             });
         });
     }
-});
-
-// 10. ROTA: Listar Eventos por Categoria
-app.get('/api/eventos/categoria/:categoria', (req, res) => {
-    const { categoria } = req.params;
-    const query = 'SELECT * FROM eventos WHERE categoria = ? ORDER BY data_evento ASC';
-
-    db.query(query, [categoria], (err, results) => {
-        if (err) {
-            console.error('Erro ao buscar eventos por categoria:', err);
-            return res.status(500).json({ erro: 'Erro ao buscar eventos' });
-        }
-        res.json(results);
-    });
-});
-
-// 11. ROTA: Listar Eventos por Organizador
-app.get('/api/eventos/organizador/:organizadorId', (req, res) => {
-    const { organizadorId } = req.params;
-    const query = 'SELECT * FROM eventos WHERE organizador_id = ? ORDER BY data_evento ASC';
-
-    db.query(query, [organizadorId], (err, results) => {
-        if (err) {
-            console.error('Erro ao buscar eventos por organizador:', err);
-            return res.status(500).json({ erro: 'Erro ao buscar eventos' });
-        }
-        res.json(results);
-    });
 });
 
 // ==========================================

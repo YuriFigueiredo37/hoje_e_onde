@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../core/providers/auth_provider.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -25,19 +27,43 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  void _submit() async {
     if (_formKey.currentState?.validate() ?? false) {
-      // Cadastro simples
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Conta criada!")),
-      );
+      try {
+        await Provider.of<AuthProvider>(context, listen: false).cadastrar(
+          _nomeController.text.trim(),
+          _emailController.text.trim(),
+          _senhaController.text,
+        );
 
-      Navigator.pop(context);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("Conta criada com sucesso! Faça login."),
+              backgroundColor: Colors.green,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          Navigator.pop(context);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.toString()),
+              backgroundColor: Colors.redAccent,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final authProvider = Provider.of<AuthProvider>(context);
+
     return Scaffold(
       appBar: AppBar(title: const Text("Cadastro")),
       body: SingleChildScrollView(
@@ -50,6 +76,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               children: [
                 TextFormField(
                   controller: _nomeController,
+                  enabled: !authProvider.isLoading,
                   decoration: const InputDecoration(
                     labelText: "Nome",
                     prefixIcon: Icon(Icons.person_outline),
@@ -72,6 +99,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 TextFormField(
                   controller: _emailController,
                   focusNode: _emailFocusNode,
+                  enabled: !authProvider.isLoading,
                   decoration: const InputDecoration(
                     labelText: "Email",
                     prefixIcon: Icon(Icons.email_outlined),
@@ -96,6 +124,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 TextFormField(
                   controller: _senhaController,
                   focusNode: _senhaFocusNode,
+                  enabled: !authProvider.isLoading,
                   obscureText: true,
                   decoration: const InputDecoration(
                     labelText: "Senha",
@@ -114,10 +143,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   },
                 ),
                 const SizedBox(height: 24),
-                ElevatedButton(
-                  onPressed: _submit,
-                  child: const Text("Cadastrar"),
-                ),
+                authProvider.isLoading
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(8.0),
+                          child: CircularProgressIndicator(),
+                        ),
+                      )
+                    : ElevatedButton(
+                        onPressed: _submit,
+                        child: const Text("Cadastrar"),
+                      ),
               ],
             ),
           ),

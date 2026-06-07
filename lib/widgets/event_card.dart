@@ -44,7 +44,7 @@ class EventCard extends StatelessWidget {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Icon(Icons.calendar_today, size: 16, color: Colors.grey),
+                  const Icon(Icons.calendar_today, size: 16, color: Colors.grey),
                   const SizedBox(width: 4),
                   Text(
                     dateFormat.format(event.data),
@@ -55,7 +55,7 @@ class EventCard extends StatelessWidget {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  Icon(Icons.location_on, size: 16, color: Colors.grey),
+                  const Icon(Icons.location_on, size: 16, color: Colors.grey),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
@@ -67,6 +67,19 @@ class EventCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (event.distancia != null) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.directions_walk, size: 16, color: Colors.blue),
+                    const SizedBox(width: 4),
+                    Text(
+                      'A ${event.distancia!.toStringAsFixed(1)} km de você',
+                      style: const TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 8),
               Row(
                 children: [
